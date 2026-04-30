@@ -1,0 +1,121 @@
+# Instala pacotes necessários caso não estejam instalados
+if (!require("modeest")) {
+  install.packages("modeest")
+  library(modeest)
+}
+if (!require("ggplot2")) {
+  install.packages("ggplot2")
+  library(ggplot2)
+}
+
+# 1. Solicitar o arquivo CSV ao usuário
+# No Windows/RStudio, o file.choose() abre uma janela para selecionar o arquivo visualmente
+cat("Selecione o arquivo CSV na janela que abrirá...\n")
+caminho_arquivo <- file.choose()
+dados <- read.csv(caminho_arquivo)
+
+# Selecionar as colunas numéricas para as análises
+colunas_numericas <- sapply(dados, is.numeric)
+dados_num <- dados[, colunas_numericas]
+
+if (ncol(dados_num) < 2) {
+  stop("Erro: O arquivo CSV precisa ter pelo menos duas colunas numéricas para o gráfico de dispersão e o cálculo de R^2.")
+}
+
+# Assumimos a primeira coluna numérica como X e a segunda como Y
+var_x <- dados_num[, 1]
+var_y <- dados_num[, 2]
+nome_x <- colnames(dados_num)[1]
+nome_y <- colnames(dados_num)[2]
+
+cat("\n========================================\n")
+cat("   ANÁLISE ESTATÍSTICA: Váriável", nome_x, "\n")
+cat("========================================\n\n")
+
+# Média
+media_x <- mean(var_x, na.rm = TRUE)
+cat("Média:                     ", round(media_x, 4), "\n")
+
+# Mediana
+mediana_x <- median(var_x, na.rm = TRUE)
+cat("Mediana:                   ", round(mediana_x, 4), "\n")
+
+# Moda (utiliza o pacote 'modeest')
+moda_x <- mlv(var_x, method = "mfv", na.rm = TRUE)
+cat("Moda:                      ", paste(moda_x, collapse = ", "), "\n")
+
+# Quartis (Os 3 quartis)
+quartis_x <- quantile(var_x, probs = c(0.25, 0.5, 0.75), na.rm = TRUE)
+cat("1º Quartil (25%):          ", round(quartis_x[1], 4), "\n")
+cat("2º Quartil (50% - Mediana):", round(quartis_x[2], 4), "\n")
+cat("3º Quartil (75%):          ", round(quartis_x[3], 4), "\n")
+
+# Variância e Desvio Padrão
+variancia_x <- var(var_x, na.rm = TRUE)
+desvio_padrao_x <- sd(var_x, na.rm = TRUE)
+cat("Variância:                 ", round(variancia_x, 4), "\n")
+cat("Desvio Padrão:             ", round(desvio_padrao_x, 4), "\n")
+
+# Coeficiente de Variação (CV)
+cv_x <- (desvio_padrao_x / media_x) * 100
+cat("Coef. de Variação (CV):    ", round(cv_x, 4), "%\n")
+
+
+cat("\n========================================\n")
+cat("    REGRESSÃO: ", nome_x, " vs ", nome_y, "\n")
+cat("========================================\n\n")
+
+# R^2 (Coeficiente de Determinação) através de Regressão Linear Simples
+modelo_linear <- lm(var_y ~ var_x)
+r_quadrado <- summary(modelo_linear)$r.squared
+cat("R^2 (Coef. Determinação):  ", round(r_quadrado, 4), "\n")
+
+
+cat("\n========================================\n")
+cat("        TABELA COM INTERVALOS\n")
+cat("========================================\n\n")
+
+# Criação de intervalos definidos (Regra de Sturges para definir o número de quebras/intervalos)
+num_classes <- nclass.Sturges(var_x)
+intervalos <- cut(var_x, breaks = num_classes)
+freq_tabela <- table(intervalos)
+dt_frequencia <- as.data.frame(freq_tabela)
+colnames(dt_frequencia) <- c("Intervalo", "Frequencia_Absoluta")
+
+# Adiciona frequência relativa e acumulada
+dt_frequencia$Frequencia_Relativa <- dt_frequencia$Frequencia_Absoluta / sum(dt_frequencia$Frequencia_Absoluta)
+print(dt_frequencia)
+
+
+cat("\n========================================\n")
+cat("          GERANDO GRÁFICOS\n")
+cat("========================================\n")
+
+# 1. Gráfico de Barras (Frequência por Intervalos)
+grafico_barras <- ggplot(dt_frequencia, aes(x = Intervalo, y = Frequencia_Absoluta)) +
+  geom_bar(stat = "identity", fill = "steelblue", color = "black") +
+  theme_minimal() +
+  labs(title = paste("Gráfico de Barras - Frequências de", nome_x),
+       x = "Intervalos de Classe",
+       y = "Frequência Absoluta") +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+
+# Exibir Gráfico de Barras
+windows() # Abre uma nova janela no Windows para não sobrescrever os gráficos
+print(grafico_barras)
+
+# 2. Gráfico de Dispersão com Linha de Tendência (R^2)
+grafico_dispersao <- ggplot(dados, aes(x = var_x, y = var_y)) +
+  geom_point(color = "darkred", size = 2, alpha = 0.6) +
+  geom_smooth(method = "lm", se = FALSE, color = "blue", linetype = "dashed") +
+  theme_minimal() +
+  labs(title = paste("Dispersão:", nome_x, "vs", nome_y),
+       subtitle = paste("R² ajustado aproximado =", round(r_quadrado, 4)),
+       x = nome_x,
+       y = nome_y)
+
+# Exibir Gráfico de Dispersão
+windows()
+print(grafico_dispersao)
+
+cat("\nAnálise concluída com sucesso! Os gráficos devem ter aberto em janelas separadas.\n")
